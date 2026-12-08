@@ -12,6 +12,25 @@ The `shared` directory contains request and settings helpers.
 The OAuth guide describes the pending platform implementation.
 It lists the release requirements before setup instructions.
 
+## Sync routes (Kopla)
+
+Kopla runs these plugins too. It does not search at build time.
+It keeps a copy of the customer's catalog and reads it again every hour.
+A plugin that Kopla can sync answers three more routes:
+
+- `POST /sync/list?cursor=` returns one page of changed assets.
+- `POST /sync/ids` returns every asset id in scope, or `null`.
+- `POST /sync/verify` checks that the credentials can read the catalog.
+
+The Vev editor does not call these routes.
+The contract is in [`shared/src/sync.ts`](shared/src/sync.ts).
+Cloudinary is the first plugin with these routes.
+
+Put the plugin logic in `src/plugin.ts` and export it as `plugin`.
+Do not import `@vev/react` in that file.
+Keep `registerVevPlugin` in the entry file, with literal `id` and `type` values.
+The Vev CLI reads those two values from the source text.
+
 ## Development
 
 Run these commands from the provider directory:
