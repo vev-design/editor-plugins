@@ -75,20 +75,31 @@ async function handler(
 
   // Handle settings and meta fields
   if (settingType === "meta_fields") {
-    return getMetaFields(client);
+    try {
+      return await getMetaFields(client);
+    } catch (error) {
+      console.log("Cloudinary tags failed:", (error as Error).message);
+      return { tags: [] };
+    }
   } else if (settingType) {
     return getSettings(settingType);
   }
 
-  const response = await client.searchAssets(
-    search,
-    requestProperties.assetType,
-    requestProperties.filter,
-  );
-  return mapAssetToVevAsset(
-    response.resources,
-    requestProperties.selfHostAssets
-  );
+  try {
+    const response = await client.searchAssets(
+      search,
+      requestProperties.assetType,
+      requestProperties.filter,
+    );
+    return mapAssetToVevAsset(
+      response.resources,
+      requestProperties.selfHostAssets
+    );
+  } catch (error) {
+    // The editor shows an empty list, as before. The reason goes to the plugin logs.
+    console.log("Cloudinary search failed:", (error as Error).message);
+    return [];
+  }
 }
 
 registerVevPlugin({

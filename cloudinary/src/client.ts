@@ -10,7 +10,9 @@ export class Client {
     this.cloud = cloud;
     this.key = key;
     this.secret = secret;
-    this.cloudUrl = `https://${this.key}:${this.secret}@api.cloudinary.com/v1_1/${this.cloud}`;
+    // No `https://key:secret@host`: Cloudflare Workers do not send credentials
+    // written in a URL, and Cloudinary answers 401. `request` sends a header.
+    this.cloudUrl = `https://api.cloudinary.com/v1_1/${this.cloud}`;
   }
 
   async searchAssets(
@@ -18,10 +20,6 @@ export class Client {
     resourceType?: "IMAGE" | "VIDEO" | "OTHER",
     filter?: Record<string, string>
   ): Promise<SearchResponse> {
-    console.log('query', query);
-    console.log('resourceType', resourceType);
-    console.log('filter', filter);
-
     let expression = query;
 
     if (resourceType) {
@@ -32,7 +30,7 @@ export class Client {
       }
 
       if (query && query !== "") {
-        expression += " AND ${query}";
+        expression += ` AND ${query}`;
       }
     }
 
@@ -42,7 +40,6 @@ export class Client {
       Object.keys(filter).forEach(key => {
         filterExpression.push(`${key}=${filter[key]}`)
       });
-      console.log('filterExpression', filterExpression);
       expression = filterExpression.join(' AND ');
     }
 
@@ -52,34 +49,45 @@ export class Client {
       max_results: 50,
     };
 
-    console.log('body', body);
-
-    const response = await fetch(`${this.cloudUrl}/resources/search`, {
+    return this.request("/resources/search", {
       body: JSON.stringify(body),
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-      },
       method: "POST",
     });
-
-    return response.json();
   }
 
   async getTags() {
     const tags = await Promise.all(
       ["image", "video", "raw"].map(async (resourceType) => {
-        const response = await fetch(`${this.cloudUrl}/tags/${resourceType}`, {
-          headers: {
-            Accept: "application/json",
-            "Content-Type": "application/json",
-          },
-          method: "GET",
-        });
-        return (await response.json()).tags as Promise<string[]>;
+        const response = await this.request(`/tags/${resourceType}`, { method: "GET" });
+        return (response.tags ?? []) as string[];
       })
     );
 
     return tags.flatMap((value) => value);
+  }
+
+  /** One Cloudinary call. Throws with Cloudinary's own message on a refusal. */
+  private async request(path: string, init: RequestInit): Promise<any> {
+    const response = await fetch(`${this.cloudUrl}${path}`, {
+      ...init,
+      headers: {
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        Authorization: `Basic ${btoa(`${this.key}:${this.secret}`)}`,
+      },
+    });
+
+    if (!response.ok) {
+      const text = await response.text().catch(() => "");
+      let message = text;
+      try {
+        message = JSON.parse(text)?.error?.message ?? text;
+      } catch {
+        // Not JSON. Keep the raw text.
+      }
+      throw new Error(`Cloudinary answered ${response.status}: ${message.slice(0, 200)}`);
+    }
+
+    return response.json();
   }
 }
