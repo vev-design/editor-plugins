@@ -7,7 +7,7 @@
 
 import type { EditorPluginKv } from "@vev/utils";
 import { getSyncFilters, getSyncRoute } from "shared";
-import type { SyncIds, SyncListPage, SyncVerify } from "shared";
+import type { SyncFilterChoices, SyncIds, SyncListPage, SyncVerify } from "shared";
 import { Client } from "./client";
 import {
   BaseProjectAsset,
@@ -19,7 +19,7 @@ import { Resource } from "./types";
 import { getPropertiesFromRequest, getSettings, getSettingsPath } from "./settings";
 import { getMetaFields, MetaFields } from "./metaFields";
 import { createThumbnail } from "./transforms";
-import { listChanged, listIds, verify } from "./sync";
+import { listChanged, listFilters, listIds, verify } from "./sync";
 
 function getMimeType(resource: Resource): string {
   if (resource.resource_type !== "raw") {
@@ -73,7 +73,7 @@ export async function handler(
   request: Request,
   env: Record<string, string>,
   _kv?: EditorPluginKv
-): Promise<ProjectAsset[] | MetaFields | SyncListPage | SyncIds | SyncVerify> {
+): Promise<ProjectAsset[] | MetaFields | SyncListPage | SyncIds | SyncVerify | SyncFilterChoices> {
   const client = new Client(env.CLOUD_NAME, env.KEY, env.SECRET);
 
   // The sync routes. Only a host that keeps its own copy of the catalog
@@ -85,6 +85,7 @@ export async function handler(
       return listChanged(client, new URL(request.url).searchParams.get("cursor"), filters);
     }
     if (syncRoute === "ids") return listIds(client, filters);
+    if (syncRoute === "filters") return listFilters(client);
     return verify(client, filters);
   }
 
@@ -124,5 +125,5 @@ export const plugin = {
   handler,
   /** What a syncing host may ask. `cdn`: delivery URLs are public, so a host may
    *  point pages at them instead of copying. */
-  sync: { list: true, ids: true, verify: true, cdn: true },
+  sync: { list: true, ids: true, verify: true, filters: true, cdn: true },
 };

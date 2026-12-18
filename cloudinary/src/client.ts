@@ -66,10 +66,10 @@ export class Client {
     });
   }
 
-  async getTags() {
+  async getTags(resourceTypes: string[] = ["image", "video", "raw"]) {
     const tags = await Promise.all(
-      ["image", "video", "raw"].map(async (resourceType) => {
-        const body = (await this.call(`/tags/${resourceType}`, {
+      resourceTypes.map(async (resourceType) => {
+        const body = (await this.call(`/tags/${resourceType}?max_results=500`, {
           method: "GET",
         })) as { tags?: string[] };
         return body?.tags ?? [];
@@ -77,6 +77,17 @@ export class Client {
     );
 
     return tags.flatMap((value) => value);
+  }
+
+  /** The paths of a folder's direct subfolders; "" is the root. */
+  async subfolders(parent: string): Promise<string[]> {
+    const path = parent
+      ? `/folders/${parent.split("/").map(encodeURIComponent).join("/")}?max_results=500`
+      : "/folders?max_results=500";
+    const body = (await this.call(path, { method: "GET" })) as {
+      folders?: { path?: string }[];
+    } | null;
+    return (body?.folders ?? []).map((f) => f.path ?? "").filter(Boolean);
   }
 
   private async call(path: string, init: RequestInit): Promise<unknown> {

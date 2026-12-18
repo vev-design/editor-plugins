@@ -16,11 +16,14 @@ It lists the release requirements before setup instructions.
 
 Kopla runs these plugins too. It does not search at build time.
 It keeps a copy of the customer's catalog and reads it again every hour.
-A plugin that Kopla can sync answers three more routes:
+A plugin that Kopla can sync answers more routes:
 
 - `POST /sync/list?cursor=` returns one page of changed assets.
 - `POST /sync/ids` returns every asset id in scope, or `null`.
 - `POST /sync/verify` checks that the credentials can read the catalog.
+- `POST /sync/filters` lists the parts of the catalog a person may choose,
+  for example folders and tags. Kopla shows them as checkboxes, so a large
+  account can sync a subset.
 
 The Vev editor does not call these routes.
 The contract is in [`shared/src/sync.ts`](shared/src/sync.ts).

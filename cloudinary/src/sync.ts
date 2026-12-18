@@ -22,7 +22,8 @@
 // ONLY `type:upload`. Private and authenticated assets need signed URLs that
 // expire, and a published page must not break on a schedule.
 
-import type { SyncAsset, SyncIds, SyncListPage, SyncVerify } from "shared";
+import { filterValues } from "shared";
+import type { SyncAsset, SyncFilterChoices, SyncIds, SyncListPage, SyncVerify } from "shared";
 import { Client, RESTRICTED_KEY_MESSAGE } from "./client";
 import { Resource } from "./types";
 
@@ -103,12 +104,23 @@ export function buildExpression(opts: {
     "type:upload",
     `uploaded_at>"${opts.since}"`,
   ];
-  const folder = opts.folder?.trim().replace(/^\/+|\/+$/g, "");
-  // The trailing `/*` makes it a prefix, so subfolders come with it.
-  if (folder) parts.push(`asset_folder:"${escapeValue(folder)}/*"`);
-  const tag = opts.tag?.trim();
-  if (tag) parts.push(`tags="${escapeValue(tag)}"`);
+  // Several choices of one filter: ANY of them. One choice reads exactly as it
+  // did before there could be several.
+  const folders = filterValues(opts.folder ?? undefined)
+    .map((f) => f.replace(/^\/+|\/+$/g, ""))
+    .filter(Boolean)
+    // The trailing `/*` makes it a prefix, so subfolders come with it.
+    .map((f) => `asset_folder:"${escapeValue(f)}/*"`);
+  const folderTerm = anyOf(folders);
+  if (folderTerm) parts.push(folderTerm);
+  const tagTerm = anyOf(filterValues(opts.tag ?? undefined).map((t) => `tags="${escapeValue(t)}"`));
+  if (tagTerm) parts.push(tagTerm);
   return parts.join(" AND ");
+}
+
+function anyOf(terms: string[]): string | null {
+  if (terms.length === 0) return null;
+  return terms.length === 1 ? terms[0]! : `(${terms.join(" OR ")})`;
 }
 
 function escapeValue(value: string): string {
@@ -261,4 +273,50 @@ export async function verify(client: Client, filters: Filters): Promise<SyncVeri
   if (looksRestricted(page)) throw new Error(RESTRICTED_KEY_MESSAGE);
   const first = page.resources?.[0];
   return { total: page.total_count ?? null, sample: first ? toSyncAsset(first) : null };
+}
+
+/** Folders read for the choices, at most. Past it the deepest are left out:
+ *  a parent folder already includes them. */
+const MAX_FOLDERS = 300;
+/** Admin API calls one listing may spend (the free plan has 500 an hour). */
+const MAX_FOLDER_CALLS = 25;
+
+/**
+ * The folders and tags this account has, for a person to choose a part of it.
+ *
+ * Folders are read breadth first, so the top of the tree is always there; a
+ * folder includes its subfolders. An account with no folders or no tags gets
+ * no such filter.
+ */
+export async function listFilters(client: Client): Promise<SyncFilterChoices> {
+  const folders: string[] = [];
+  const queue: string[] = [""];
+  let calls = 0;
+  while (queue.length > 0 && calls < MAX_FOLDER_CALLS && folders.length < MAX_FOLDERS) {
+    const parent = queue.shift()!;
+    calls += 1;
+    for (const path of await client.subfolders(parent)) {
+      if (folders.length >= MAX_FOLDERS) break;
+      folders.push(path);
+      queue.push(path);
+    }
+  }
+  folders.sort((a, b) => a.localeCompare(b));
+
+  const tags = [...new Set(await client.getTags(["image", "video"]))].sort((a, b) =>
+    a.localeCompare(b)
+  );
+
+  const filters: SyncFilterChoices["filters"] = [];
+  if (folders.length) {
+    filters.push({
+      id: "folder",
+      label: "Folders",
+      options: folders.map((f) => ({ value: f, label: f })),
+    });
+  }
+  if (tags.length) {
+    filters.push({ id: "tag", label: "Tags", options: tags.map((t) => ({ value: t, label: t })) });
+  }
+  return { filters };
 }

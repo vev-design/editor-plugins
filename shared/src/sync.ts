@@ -9,9 +9,14 @@
 //   POST /sync/list?cursor=<opaque>   one page of assets changed since the cursor
 //   POST /sync/ids                    EVERY asset id in scope now, or null
 //   POST /sync/verify                 can these credentials read the catalog?
+//   POST /sync/filters                which parts of the catalog a person may
+//                                     choose (folders, tags, collections)
 //
 // The request body is JSON: `{ filters?: Record<string, string> }`, the
-// connection's own narrowing (a folder, a tag). Credentials arrive the same way
+// connection's own narrowing, keyed by the ids `/sync/filters` returned. One
+// filter may hold several choices, joined with a newline (`FILTER_VALUE_SEPARATOR`):
+// an asset matches a filter when it matches ANY of its choices, and the
+// connection when it matches EVERY filter. No filters means the whole account. Credentials arrive the same way
 // they do for search: `env`, from the plugin's `form`, or `ctx.auth`.
 //
 // A failure THROWS an Error whose message a person can act on ("this API key is
@@ -76,11 +81,35 @@ export interface SyncVerify {
   sample: SyncAsset | null;
 }
 
+/** One way to narrow the catalog, with the choices THIS account has. */
+export interface SyncFilterChoice {
+  /** The key the choices are sent back under, in `filters`. */
+  id: string;
+  /** What a person reads, e.g. "Folders". */
+  label: string;
+  options: { value: string; label: string }[];
+}
+
+export interface SyncFilterChoices {
+  filters: SyncFilterChoice[];
+}
+
+/** Several choices of one filter travel as one string, joined with this. */
+export const FILTER_VALUE_SEPARATOR = '\n';
+
+/** The choices one filter value holds. Empty for no value. */
+export function filterValues(value: string | undefined): string[] {
+  return (value ?? '')
+    .split(FILTER_VALUE_SEPARATOR)
+    .map((v) => v.trim())
+    .filter(Boolean);
+}
+
 export interface SyncRequestBody {
   filters?: Record<string, string>;
 }
 
-export type SyncRoute = 'list' | 'ids' | 'verify';
+export type SyncRoute = 'list' | 'ids' | 'verify' | 'filters';
 
 /** Which sync route a request is for, or null for every other request. */
 export function getSyncRoute(url: string): SyncRoute | null {
@@ -89,6 +118,7 @@ export function getSyncRoute(url: string): SyncRoute | null {
     if (path === '/sync/list') return 'list';
     if (path === '/sync/ids') return 'ids';
     if (path === '/sync/verify') return 'verify';
+    if (path === '/sync/filters') return 'filters';
     return null;
   } catch {
     return null;
