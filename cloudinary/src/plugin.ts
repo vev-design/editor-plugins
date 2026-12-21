@@ -94,7 +94,13 @@ export async function handler(
 
   const settingType = getSettingsPath(request.url);
   if (settingType === "meta_fields") {
-    return getMetaFields(client);
+    try {
+      return await getMetaFields(client);
+    } catch (error) {
+      // The editor shows no tags, as before. The reason goes to the plugin logs.
+      console.log("Cloudinary tags failed:", (error as Error).message);
+      return { tags: [] };
+    }
   } else if (settingType) {
     return getSettings(settingType);
   }
