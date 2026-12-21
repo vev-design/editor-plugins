@@ -31,4 +31,8 @@ export interface Resource {
   etag: string
   created_by: any
   uploaded_by: any
+  asset_folder?: string
+  display_name?: string
+  tags?: string[]
+  context?: Record<string, unknown>
 }
